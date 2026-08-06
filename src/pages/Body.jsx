@@ -62,7 +62,7 @@ export default function Body() {
         </div>
         {activeSession && (
           <p className="text-sm text-text-muted mt-3 text-center">
-            In bed since {new Date(activeSession.bedAt).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}
+            In bed since {new Date(activeSession.bedAt).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', hour12: true })}
           </p>
         )}
         <p className="text-xs text-text-muted mt-2 text-center">

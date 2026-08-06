@@ -9,7 +9,7 @@ const ACHIEVEMENTS = [
   { key: 'body_level_5', title: 'Level 5 Body', check: (s) => levelFromXp(s.profile.bodyXp) >= 5 },
   { key: 'discipline_level_5', title: 'Level 5 Discipline', check: (s) => levelFromXp(s.profile.disciplineXp) >= 5 },
   { key: 'first_study', title: 'First Study Session', check: (s) => s.studySessions.some((x) => x.durationMin > 0) },
-  { key: 'first_shift', title: 'First Work Shift', check: (s) => s.workShifts.length >= 1 },
+  { key: 'first_shift', title: 'First Work Shift', check: (s) => s.workShifts.some((x) => (x.status || 'done') === 'done') },
 ]
 
 export function useAchievements() {

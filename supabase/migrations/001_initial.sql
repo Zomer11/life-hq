@@ -173,6 +173,9 @@ create table if not exists work_shifts (
   shift_date date not null,
   hours numeric not null,
   pay_amount numeric not null,
+  status text default 'done',
+  transaction_id text,
+  note text default '',
   primary key (user_id, id)
 );
 

@@ -1,7 +1,9 @@
 import { NavLink } from 'react-router-dom'
 import {
   Home,
-  Calendar,
+  CalendarDays,
+  ListTodo,
+  Briefcase,
   Wallet,
   GraduationCap,
   Moon,
@@ -17,8 +19,10 @@ import { useAuth } from '../../context/AuthContext'
 import { isSupabaseConfigured } from '../../lib/supabase'
 
 const links = [
-  { to: '/', label: 'HQ', icon: Home },
-  { to: '/today', label: 'Today', icon: Calendar },
+  { to: '/', label: 'TONY', icon: Home },
+  { to: '/calendar', label: 'Calendar', icon: CalendarDays },
+  { to: '/today', label: 'Today', icon: ListTodo },
+  { to: '/work', label: 'Work', icon: Briefcase },
   { to: '/wealth', label: 'Wealth', icon: Wallet },
   { to: '/school', label: 'School', icon: GraduationCap },
   { to: '/body', label: 'Body', icon: Moon },

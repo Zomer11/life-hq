@@ -36,11 +36,11 @@ export default function Insights() {
     .reduce((sum, s) => sum + s.durationMin, 0)
 
   const workHours = state.workShifts
-    .filter((w) => new Date(w.date) >= weekStart)
+    .filter((w) => (w.status || 'done') === 'done' && new Date(w.date) >= weekStart)
     .reduce((s, w) => s + w.hours, 0)
 
   const weekIncome = state.transactions
-    .filter((t) => t.type === 'income' && new Date(t.date) >= weekStart)
+    .filter((t) => t.type === 'income' && !t.predicted && new Date(t.date) >= weekStart)
     .reduce((s, t) => s + t.amount, 0)
 
   const avgSleep = state.sleepSessions

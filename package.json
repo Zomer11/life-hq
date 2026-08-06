@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "preview:host": "vite preview --host"
+    "preview:host": "vite preview --host",
+    "tony": "npm --prefix tony start",
+    "tony:dev": "npm --prefix tony run dev"
   },
   "devDependencies": {
     "typescript": "~6.0.2",

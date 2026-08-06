@@ -5,6 +5,7 @@ import ProtectedRoute from './components/auth/ProtectedRoute'
 import Layout from './components/layout/Layout'
 import Login from './pages/Login'
 import Register from './pages/Register'
+import CommandCenter from './pages/CommandCenter'
 import HQ from './pages/HQ'
 import Today from './pages/Today'
 import Body from './pages/Body'
@@ -17,6 +18,8 @@ import Goals from './pages/Goals'
 import Budgets from './pages/Budgets'
 import Analytics from './pages/Analytics'
 import SettingsPage from './pages/SettingsPage'
+import Work from './pages/Work'
+import CalendarPage from './pages/Calendar'
 import WealthLayout from './components/wealth/WealthLayout'
 
 export default function App() {
@@ -34,8 +37,11 @@ export default function App() {
                 </ProtectedRoute>
               }
             >
-              <Route path="/" element={<HQ />} />
+              <Route path="/" element={<CommandCenter />} />
+              <Route path="/hq-classic" element={<HQ />} />
               <Route path="/today" element={<Today />} />
+              <Route path="/work" element={<Work />} />
+              <Route path="/calendar" element={<CalendarPage />} />
               <Route path="/body" element={<Body />} />
               <Route path="/school" element={<School />} />
               <Route path="/log" element={<Log />} />

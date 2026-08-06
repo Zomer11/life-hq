@@ -5,6 +5,7 @@ import LevelUpModal from '../rpg/LevelUpModal'
 import OnboardingWizard from '../onboarding/OnboardingWizard'
 import { useAchievements } from '../achievements/Achievements'
 import { useApp } from '../../context/AppContext'
+import ConfigBanner from '../config/ConfigBanner'
 
 export default function Layout() {
   const { syncing } = useApp()
@@ -15,6 +16,7 @@ export default function Layout() {
       <Sidebar />
       <main className="lg:ml-60 min-h-screen p-4 md:p-6 pt-16 lg:pt-6">
         <div className="max-w-6xl mx-auto">
+          <ConfigBanner />
           {syncing && (
             <p className="text-xs text-text-muted mb-2">Syncing...</p>
           )}

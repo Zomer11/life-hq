@@ -84,6 +84,11 @@ export default function TransactionList() {
                   <span className="text-sm font-medium text-text-primary truncate">
                     {cat?.name || tx.category}
                   </span>
+                  {tx.predicted && tx.type === 'income' && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-dark-surface text-text-muted shrink-0">
+                      predicted
+                    </span>
+                  )}
                   {tx.note && (
                     <span className="text-xs text-text-muted truncate">{tx.note}</span>
                   )}
@@ -101,7 +106,11 @@ export default function TransactionList() {
 
               <span
                 className={`font-mono font-semibold text-sm ${
-                  tx.type === 'income' ? 'text-income' : 'text-expense'
+                  tx.type === 'income'
+                    ? tx.predicted
+                      ? 'text-text-muted'
+                      : 'text-income'
+                    : 'text-expense'
                 }`}
               >
                 {tx.type === 'income' ? '+' : '-'}{formatCurrency(tx.amount)}

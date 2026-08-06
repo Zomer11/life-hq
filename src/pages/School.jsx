@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Plus, Trash2, Play, Square } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { generateId } from '../utils/helpers'
+import { formatTime12h } from '../utils/workShifts'
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']
 const TABS = ['Timetable', 'Exams', 'Grades', 'Study']
@@ -94,7 +95,9 @@ export default function School() {
                 {state.timetableBlocks.map((b) => (
                   <tr key={b.id} className="border-t border-dark-border">
                     <td className="py-2 text-text-secondary">{DAYS[b.dayOfWeek]}</td>
-                    <td className="text-text-primary">{b.startTime}–{b.endTime}</td>
+                    <td className="text-text-primary">
+                      {formatTime12h(b.startTime)}–{formatTime12h(b.endTime)}
+                    </td>
                     <td className="text-text-primary">{b.subject}</td>
                     <td>
                       <button onClick={() => dispatch({ type: 'DELETE_TIMETABLE_BLOCK', payload: b.id })} className="text-text-muted hover:text-neon-red">

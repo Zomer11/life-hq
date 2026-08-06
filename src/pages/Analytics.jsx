@@ -54,7 +54,9 @@ export default function Analytics() {
   const weeklyRate = calculateSavingsRate(tx)
   const balance = getTotalBalance(tx)
 
-  const totalIncome = tx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+  const totalIncome = tx
+    .filter((t) => t.type === 'income' && !t.predicted)
+    .reduce((s, t) => s + t.amount, 0)
   const totalExpenses = tx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
 
   const bestWeek = weeksData.reduce((best, w) => (w.net > (best?.net ?? -Infinity) ? w : best), null)

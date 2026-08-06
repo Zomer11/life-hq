@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { Moon, Sun, Smile, BookOpen, Utensils, Wallet } from 'lucide-react'
 import { useApp, todayStr } from '../context/AppContext'
 import CharacterCard from '../components/rpg/CharacterCard'
-import { formatCurrency, isThisWeek } from '../utils/helpers'
+import { formatCurrency, isThisWeek, getActualIncome, getPredictedIncome } from '../utils/helpers'
 
 export default function HQ() {
   const { state } = useApp()
@@ -11,9 +11,11 @@ export default function HQ() {
   const doneTasks = tasks.filter((t) => t.done).length
 
   const lastSleep = state.sleepSessions.find((s) => s.wakeAt && s.durationHours)
-  const weekIncome = state.transactions
-    .filter((t) => t.type === 'income' && isThisWeek(t.date))
-    .reduce((s, t) => s + t.amount, 0)
+  const weekIncome = getActualIncome(state.transactions, (t) => isThisWeek(t.date))
+  const weekPredicted = getPredictedIncome(state.transactions, (t) => isThisWeek(t.date))
+  const moneyLabel = weekPredicted > 0
+    ? `${formatCurrency(weekIncome, state.settings.currency)} · ~${formatCurrency(weekPredicted, state.settings.currency)} pred.`
+    : formatCurrency(weekIncome, state.settings.currency)
   const todayStudy = state.studySessions
     .filter((s) => s.startedAt?.startsWith(today) && s.durationMin)
     .reduce((s, x) => s + x.durationMin, 0)
@@ -41,7 +43,7 @@ export default function HQ() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
           { label: 'Sleep', value: lastSleep ? `${lastSleep.durationHours.toFixed(1)}h` : '—' },
-          { label: 'Money (week)', value: formatCurrency(weekIncome, state.settings.currency) },
+          { label: 'Money (week)', value: moneyLabel },
           { label: 'Study today', value: todayStudy ? `${todayStudy}m` : '—' },
           { label: 'Net XP today', value: todayXp >= 0 ? `+${todayXp}` : `${todayXp}` },
         ].map(({ label, value }) => (
@@ -55,9 +57,12 @@ export default function HQ() {
       <div className="card">
         <div className="flex items-center justify-between mb-3">
           <h2 className="font-semibold text-text-primary">Today's Tasks</h2>
-          <Link to="/today" className="text-xs text-accent hover:underline">
-            {doneTasks}/{tasks.length} done
-          </Link>
+          <div className="flex gap-3 text-xs">
+            <Link to="/calendar" className="text-accent hover:underline">Calendar</Link>
+            <Link to="/today" className="text-text-muted hover:text-accent">
+              {doneTasks}/{tasks.length} done
+            </Link>
+          </div>
         </div>
         {tasks.length === 0 ? (
           <p className="text-sm text-text-muted">No tasks yet. <Link to="/today" className="text-accent">Plan your day</Link></p>

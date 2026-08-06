@@ -10,8 +10,9 @@ export const DEFAULT_CATEGORIES = [
 ]
 
 export const DEFAULT_INCOME_JOBS = [
-  { id: 'cleaning', name: 'Cleaning', rate: 24, hours: 0 },
-  { id: 'grilled', name: 'Grilled', rate: 24, hours: 0 },
+  { id: 'cleaning', name: 'Cleaning', rate: 24, hours: 0, timeFormat: 'standard' },
+  // Grilled/Chips Basic payslip: $68.22 ÷ 4.50hrs = $15.16/hr (decimal = hundredths of an hour)
+  { id: 'grilled', name: 'Grilled', rate: 15.16, hours: 0, timeFormat: 'hundredths' },
 ]
 
 export const DEFAULT_PROFILE = {

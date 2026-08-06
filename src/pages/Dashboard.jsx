@@ -11,6 +11,8 @@ import { useApp } from '../context/AppContext'
 import {
   formatCurrency,
   getTotalBalance,
+  getActualIncome,
+  getPredictedIncome,
   isThisWeek,
   getWeeksData,
   getCategoryTotals,
@@ -21,17 +23,17 @@ import SpendingDonut from '../components/charts/SpendingDonut'
 import WeeklyTrend from '../components/charts/WeeklyTrend'
 import TransactionForm from '../components/transactions/TransactionForm'
 import IncomeEstimator from '../components/dashboard/IncomeEstimator'
-import WorkShifts from '../components/wealth/WorkShifts'
+import WorkShiftsSummary from '../components/wealth/WorkShifts'
 
 export default function Dashboard() {
   const { state } = useApp()
   const [showAdd, setShowAdd] = useState(false)
 
   const balance = getTotalBalance(state.transactions)
+  const totalPredicted = getPredictedIncome(state.transactions)
 
-  const weekIncome = state.transactions
-    .filter((t) => t.type === 'income' && isThisWeek(t.date))
-    .reduce((s, t) => s + t.amount, 0)
+  const weekIncome = getActualIncome(state.transactions, (t) => isThisWeek(t.date))
+  const weekPredicted = getPredictedIncome(state.transactions, (t) => isThisWeek(t.date))
 
   const weekExpenses = state.transactions
     .filter((t) => t.type === 'expense' && isThisWeek(t.date))
@@ -63,11 +65,19 @@ export default function Dashboard() {
             <div className="w-8 h-8 rounded-lg bg-accent/10 flex items-center justify-center">
               <DollarSign size={16} className="text-accent" />
             </div>
-            <span className="text-xs text-text-muted uppercase tracking-wider">Total Balance</span>
+            <span className="text-xs text-text-muted uppercase tracking-wider">Actual Balance</span>
           </div>
           <p className={`font-mono font-bold text-xl ${balance >= 0 ? 'text-accent' : 'text-neon-red'}`}>
             {formatCurrency(balance)}
           </p>
+          {totalPredicted > 0 && (
+            <p className="text-xs font-mono text-text-muted mt-1">
+              +{formatCurrency(totalPredicted)} <span className="normal-case">predicted</span>
+            </p>
+          )}
+          {totalPredicted === 0 && (
+            <p className="text-[10px] text-text-muted mt-1">Paid / logged money only</p>
+          )}
         </div>
 
         <div className="card">
@@ -80,6 +90,11 @@ export default function Dashboard() {
           <p className="font-mono font-bold text-xl text-income">
             +{formatCurrency(weekIncome)}
           </p>
+          {weekPredicted > 0 && (
+            <p className="text-xs font-mono text-text-muted mt-1">
+              +{formatCurrency(weekPredicted)} <span className="normal-case">predicted</span>
+            </p>
+          )}
         </div>
 
         <div className="card">
@@ -139,7 +154,7 @@ export default function Dashboard() {
 
       <IncomeEstimator />
 
-      <WorkShifts />
+      <WorkShiftsSummary />
 
       <div className="card">
         <h2 className="section-title">Recent Transactions</h2>
@@ -151,19 +166,27 @@ export default function Dashboard() {
           <div className="space-y-1.5">
             {state.transactions.slice(0, 5).map((tx) => {
               const cat = state.categories.find((c) => c.id === tx.category)
+              const isPredicted = tx.predicted && tx.type === 'income'
               return (
                 <div key={tx.id} className="flex items-center justify-between py-2 border-b border-dark-border last:border-0">
                   <div className="flex items-center gap-2.5">
                     <div
                       className="w-2 h-2 rounded-full"
-                      style={{ backgroundColor: cat?.color || '#8888a0' }}
+                      style={{ backgroundColor: isPredicted ? '#9aa3b0' : (cat?.color || '#8888a0') }}
                     />
                     <span className="text-sm text-text-primary">{cat?.name || tx.category}</span>
+                    {isPredicted && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-dark-surface text-text-muted">predicted</span>
+                    )}
                     {tx.note && <span className="text-xs text-text-muted">· {tx.note}</span>}
                   </div>
                   <span
                     className={`font-mono text-sm font-medium ${
-                      tx.type === 'income' ? 'text-income' : 'text-expense'
+                      tx.type === 'expense'
+                        ? 'text-expense'
+                        : isPredicted
+                          ? 'text-text-muted'
+                          : 'text-income'
                     }`}
                   >
                     {tx.type === 'income' ? '+' : '-'}{formatCurrency(tx.amount)}

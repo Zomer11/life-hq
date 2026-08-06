@@ -2,6 +2,7 @@ import { createContext, useContext, useReducer, useEffect, useRef, useCallback, 
 import { INITIAL_STATE, DEFAULT_CATEGORIES } from '../data/defaults'
 import { useAuth } from './AuthContext'
 import { loadUserData, saveUserData, logXpEvent } from '../lib/sync'
+import { pushSnapshot } from '../lib/tony'
 import { isSupabaseConfigured } from '../lib/supabase'
 import {
   applyXpToProfile,
@@ -12,12 +13,19 @@ import {
   bodyXpFromSleep,
   todayStr,
 } from '../utils/rpg'
-import { getBudgetUsage } from '../utils/helpers'
+import { getBudgetUsage, generateId } from '../utils/helpers'
+import { formatShiftDuration, reconcileWorkShifts, parseActualPayFromNote, getShiftPay, calcShiftPay } from '../utils/workShifts'
+import {
+  hasSeededCleaningJuly,
+  markCleaningJulySeeded,
+  buildCleaningShiftActions,
+  repairCleaningJulyShifts,
+} from '../data/seedCleaningJuly2026'
 
 const STORAGE_KEY = 'money-tracker-data'
 
 function mergeLoadedState(parsed) {
-  return {
+  const merged = {
     ...INITIAL_STATE,
     ...parsed,
     categories: parsed.categories?.length ? parsed.categories : INITIAL_STATE.categories,
@@ -29,12 +37,81 @@ function mergeLoadedState(parsed) {
         ...INITIAL_STATE.settings.incomeGoalAllocation,
         ...parsed.settings?.incomeGoalAllocation,
       },
-      incomeJobs: parsed.settings?.incomeJobs?.length
-        ? parsed.settings.incomeJobs
-        : INITIAL_STATE.settings.incomeJobs,
+      incomeJobs: (() => {
+        const jobs = parsed.settings?.incomeJobs?.length
+          ? parsed.settings.incomeJobs
+          : INITIAL_STATE.settings.incomeJobs
+        return jobs.map((j) => {
+          const migrated = {
+            ...j,
+            timeFormat: j.timeFormat || (j.id === 'grilled' ? 'hundredths' : 'standard'),
+          }
+          // Migrate common wrong defaults → $15.16 (from payslip: 68.22 / 4.50)
+          if (j.id === 'grilled' && (j.rate === 24 || j.rate === 15)) {
+            migrated.rate = 15.16
+          }
+          return migrated
+        })
+      })(),
     },
+    workShifts: (parsed.workShifts || []).map((s) => {
+      let note = s.note || ''
+      let actualPay = s.actualPay ?? null
+      let date = s.date
+      if (actualPay == null) {
+        const fromNote = parseActualPayFromNote(note)
+        if (fromNote != null) {
+          actualPay = fromNote
+          note = ''
+        }
+      }
+      // Multi-job Cleaning day was Jul 12 — never Jul 13 (bad date picker / UTC slip)
+      const isJul12Cleaning =
+        s.jobId === 'cleaning' &&
+        (date === '2026-07-13' || date?.startsWith('2026-07-13')) &&
+        /09:00.*18:30/.test(note) &&
+        /18:45.*21:25/.test(note)
+      if (isJul12Cleaning) {
+        date = '2026-07-12'
+      }
+      return {
+        ...s,
+        date,
+        status: s.status || 'done',
+        transactionId: s.transactionId || null,
+        note,
+        actualPay,
+        paid: s.paid === true,
+      }
+    }),
     ui: { ...INITIAL_STATE.ui, ...parsed.ui },
   }
+
+  // Fix linked income transactions that followed the wrong Jul 13 date
+  merged.transactions = (merged.transactions || []).map((t) => {
+    if (
+      t.date === '2026-07-13' &&
+      t.type === 'income' &&
+      /Cleaning shift/i.test(t.note || '') &&
+      /13h/.test(t.note || '')
+    ) {
+      return { ...t, date: '2026-07-12' }
+    }
+    const linked = merged.workShifts.find((s) => s.transactionId === t.id)
+    if (linked && t.date === '2026-07-13' && linked.date === '2026-07-12') {
+      return { ...t, date: '2026-07-12' }
+    }
+    // Shift pay not received yet → predicted (grey), not actual green money
+    if (linked) {
+      return { ...t, predicted: linked.paid !== true }
+    }
+    if (t.predicted == null && t.type === 'income' && /shift —/i.test(t.note || '')) {
+      return { ...t, predicted: true }
+    }
+    return t
+  })
+
+  return reconcileWorkShifts(repairCleaningJulyShifts(merged))
 }
 
 function loadLocalState() {
@@ -202,8 +279,8 @@ function appReducer(state, action) {
     case 'DELETE_BUDGET':
       return { ...state, budgets: state.budgets.filter((b) => b.id !== action.payload) }
 
-    case 'SET_SETTINGS':
-      return {
+    case 'SET_SETTINGS': {
+      const next = {
         ...state,
         settings: {
           ...state.settings,
@@ -215,6 +292,8 @@ function appReducer(state, action) {
           incomeJobs: action.payload.incomeJobs ?? state.settings.incomeJobs,
         },
       }
+      return action.payload.incomeJobs ? reconcileWorkShifts(next) : next
+    }
 
     case 'IMPORT_DATA':
       return mergeLoadedState(action.payload)
@@ -327,13 +406,98 @@ function appReducer(state, action) {
     }
 
     // Work shifts
+    case 'ADD_PLANNED_SHIFT':
+      return {
+        ...state,
+        workShifts: [{ ...action.payload, status: 'upcoming', transactionId: null }, ...state.workShifts],
+      }
+
     case 'ADD_WORK_SHIFT': {
-      const shift = action.payload
+      const paid = action.payload.paid === true
+      const shift = {
+        ...action.payload,
+        status: 'done',
+        paid,
+        transactionId: action.payload.transaction?.id || null,
+      }
       let next = { ...state, workShifts: [shift, ...state.workShifts] }
-      if (shift.transaction) {
-        next = { ...next, transactions: [shift.transaction, ...next.transactions] }
+      if (action.payload.transaction) {
+        next = {
+          ...next,
+          transactions: [
+            { ...action.payload.transaction, predicted: !paid },
+            ...next.transactions,
+          ],
+        }
       }
       return awardXp(next, 'wealth', wealthXpFromPay(shift.payAmount), 'Work shift logged')
+    }
+
+    case 'COMPLETE_WORK_SHIFT': {
+      const shift = state.workShifts.find((s) => s.id === action.payload.id)
+      if (!shift || shift.status === 'done') return state
+
+      const hours = action.payload.hours ?? shift.hours
+      const job = state.settings.incomeJobs.find((j) => j.id === shift.jobId)
+      const updatedShift = {
+        ...shift,
+        hours,
+        actualPay: action.payload.actualPay ?? shift.actualPay ?? null,
+        paid: false,
+      }
+      const payAmount = getShiftPay(updatedShift, job)
+      const txId = generateId()
+
+      const transaction = {
+        id: txId,
+        type: 'income',
+        amount: payAmount,
+        category: 'income',
+        date: shift.date,
+        note: `${job?.name || 'Work'} shift — ${formatShiftDuration(hours)}`,
+        predicted: true,
+      }
+
+      let next = {
+        ...state,
+        workShifts: state.workShifts.map((s) =>
+          s.id === shift.id
+            ? { ...updatedShift, status: 'done', payAmount, transactionId: txId, paid: false }
+            : s
+        ),
+        transactions: [transaction, ...state.transactions],
+      }
+      return awardXp(next, 'wealth', wealthXpFromPay(payAmount), 'Shift completed')
+    }
+
+    case 'MARK_SHIFT_PAID': {
+      const shift = state.workShifts.find((s) => s.id === action.payload)
+      if (!shift || shift.paid) return state
+      return {
+        ...state,
+        workShifts: state.workShifts.map((s) =>
+          s.id === shift.id ? { ...s, paid: true } : s
+        ),
+        transactions: state.transactions.map((t) =>
+          t.id === shift.transactionId ? { ...t, predicted: false } : t
+        ),
+      }
+    }
+
+    case 'DELETE_WORK_SHIFT': {
+      const shift = state.workShifts.find((s) => s.id === action.payload)
+      if (!shift) return state
+      let next = {
+        ...state,
+        workShifts: state.workShifts.filter((s) => s.id !== action.payload),
+      }
+      if (shift.transactionId) {
+        next = {
+          ...next,
+          transactions: next.transactions.filter((t) => t.id !== shift.transactionId),
+        }
+      }
+      return next
     }
 
     // School
@@ -400,6 +564,37 @@ export function AppProvider({ children }) {
   const [loaded, setLoaded] = useState(!isSupabaseConfigured)
   const saveTimer = useRef(null)
   const lastXp = useRef(null)
+  const seededRef = useRef(false)
+
+  useEffect(() => {
+    if (!loaded || seededRef.current) return
+    if (hasSeededCleaningJuly()) return
+    seededRef.current = true
+    const actions = buildCleaningShiftActions(state.settings.incomeJobs)
+    for (const action of actions) {
+      dispatch(action)
+    }
+    markCleaningJulySeeded()
+  }, [loaded])
+
+  // Fix misdated Jul 12 + remove duplicate Cleaning multi-job entries
+  useEffect(() => {
+    if (!loaded) return
+    const jul12Multi = state.workShifts.filter(
+      (s) =>
+        s.jobId === 'cleaning' &&
+        s.date === '2026-07-12' &&
+        (/Job 1/i.test(s.note || '') || /09:00|9:00/.test(s.note || ''))
+    )
+    const hasJul13Bug = state.workShifts.some(
+      (s) =>
+        s.jobId === 'cleaning' &&
+        s.date === '2026-07-13' &&
+        (/09:00|9:00/.test(s.note || ''))
+    )
+    if (jul12Multi.length < 2 && !hasJul13Bug) return
+    dispatch({ type: 'LOAD_STATE', payload: repairCleaningJulyShifts(state) })
+  }, [loaded, state.workShifts])
 
   useEffect(() => {
     if (!user) {
@@ -436,9 +631,14 @@ export function AppProvider({ children }) {
       clearTimeout(saveTimer.current)
       saveTimer.current = setTimeout(() => {
         saveUserData(user.id, state)
+        pushSnapshot(state)
       }, 800)
     } else {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+      clearTimeout(saveTimer.current)
+      saveTimer.current = setTimeout(() => {
+        pushSnapshot(state)
+      }, 800)
     }
   }, [state, user, loaded])
 

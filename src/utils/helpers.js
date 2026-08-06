@@ -2,6 +2,28 @@ export function generateId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 }
 
+/** Parse YYYY-MM-DD as a local calendar date (avoids UTC off-by-one). */
+export function parseLocalDate(dateStr) {
+  if (!dateStr) return new Date(NaN)
+  const raw = String(dateStr).split('T')[0]
+  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (match) {
+    const y = Number(match[1])
+    const m = Number(match[2]) - 1
+    const d = Number(match[3])
+    return new Date(y, m, d)
+  }
+  return new Date(dateStr)
+}
+
+export function toLocalDateStr(date = new Date()) {
+  const d = date instanceof Date ? date : parseLocalDate(date)
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
 export function formatCurrency(amount, currency = 'AUD') {
   return new Intl.NumberFormat('en-AU', {
     style: 'currency',
@@ -11,7 +33,7 @@ export function formatCurrency(amount, currency = 'AUD') {
 }
 
 export function formatDate(dateStr) {
-  return new Date(dateStr).toLocaleDateString('en-AU', {
+  return parseLocalDate(dateStr).toLocaleDateString('en-AU', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -19,7 +41,7 @@ export function formatDate(dateStr) {
 }
 
 export function formatDateShort(dateStr) {
-  return new Date(dateStr).toLocaleDateString('en-AU', {
+  return parseLocalDate(dateStr).toLocaleDateString('en-AU', {
     day: 'numeric',
     month: 'short',
   })
@@ -69,7 +91,8 @@ export function getWeeksData(transactions, numWeeks = 8) {
     const weekEnd = new Date(weekStart.getTime() + 7 * 86400000)
 
     const weekTx = transactions.filter((t) => {
-      const d = new Date(t.date)
+      if (t.predicted) return false
+      const d = parseLocalDate(t.date)
       return d >= weekStart && d < weekEnd
     })
 
@@ -115,7 +138,7 @@ export function calculateSavingsRate(transactions, numWeeks = 4) {
   const recent = transactions.filter((t) => new Date(t.date) >= cutoff)
 
   const income = recent
-    .filter((t) => t.type === 'income')
+    .filter((t) => t.type === 'income' && !t.predicted)
     .reduce((s, t) => s + t.amount, 0)
   const expenses = recent
     .filter((t) => t.type === 'expense')
@@ -193,8 +216,23 @@ export function getSpendingVelocity(transactions) {
 
 export function getTotalBalance(transactions) {
   return transactions.reduce((bal, t) => {
+    if (t.predicted) return bal
     return t.type === 'income' ? bal + t.amount : bal - t.amount
   }, 0)
+}
+
+/** Real money you've logged / been paid (excludes unpaid shift earnings). */
+export function getActualIncome(transactions, filterFn = () => true) {
+  return transactions
+    .filter((t) => t.type === 'income' && !t.predicted && filterFn(t))
+    .reduce((s, t) => s + t.amount, 0)
+}
+
+/** Shift pay not received yet — shown as predicted, not green balance. */
+export function getPredictedIncome(transactions, filterFn = () => true) {
+  return transactions
+    .filter((t) => t.type === 'income' && t.predicted && filterFn(t))
+    .reduce((s, t) => s + t.amount, 0)
 }
 
 export function computeWeeklyJobIncome(jobs) {

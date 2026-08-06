@@ -10,6 +10,7 @@ function txToRow(userId, t) {
     date: t.date.split('T')[0],
     note: t.note || '',
     goal_allocation: t.goalAllocation || null,
+    predicted: t.predicted === true,
   }
 }
 
@@ -22,6 +23,7 @@ function txFromRow(r) {
     date: r.date,
     note: r.note || '',
     goalAllocation: r.goal_allocation || null,
+    predicted: r.predicted === true,
   }
 }
 
@@ -189,6 +191,11 @@ export async function loadUserData(userId) {
       date: w.shift_date,
       hours: Number(w.hours),
       payAmount: Number(w.pay_amount),
+      status: w.status || 'done',
+      transactionId: w.transaction_id || null,
+      note: w.note || '',
+      actualPay: w.actual_pay != null ? Number(w.actual_pay) : null,
+      paid: w.paid === true,
     })),
     dailyTasks: tasksRes.data?.map((t) => ({
       id: t.id,
@@ -276,7 +283,10 @@ export async function saveUserData(userId, state) {
     }))},
     { table: 'work_shifts', rows: state.workShifts.map((w) => ({
       id: w.id, user_id: userId, job_id: w.jobId, shift_date: w.date,
-      hours: w.hours, pay_amount: w.payAmount,
+      hours: w.hours, pay_amount: w.payAmount, status: w.status || 'done',
+      transaction_id: w.transactionId || null, note: w.note || '',
+      actual_pay: w.actualPay ?? null,
+      paid: w.paid === true,
     }))},
     { table: 'daily_tasks', rows: state.dailyTasks.map((t) => ({
       id: t.id, user_id: userId, task_date: t.date, title: t.title,
